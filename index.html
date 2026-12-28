@@ -789,10 +789,10 @@ textarea.mx-inp{resize:vertical;min-height:110px;line-height:1.6}
         <div id="radarChurnAllBox" style="margin-top:12px"></div>
       </div>
       <div class="admin-box" style="border-color:rgba(59,130,246,0.4)">
-        <div class="admin-title" style="color:#3B82F6">&#128202; Acompanhamento de TODOS (inteligente)</div>
-        <div style="font-size:12px;color:var(--t2);line-height:1.6;margin-bottom:10px">Cole o acompanhamento (KPIs) do BI &mdash; pode ir <b>acumulando vendedor por vendedor</b> nesta caixa (o cabe&#231;alho repetido n&#227;o atrapalha). O app l&#234; sozinho e junta no pacote de cada um.</div>
-        <textarea id="radarAcompAllTxt" class="inp" rows="8" placeholder="Cole o acompanhamento de cada vendedor, indo acumulando..."></textarea>
-        <button class="btn bp" onclick="radarProcessarAcompAll()" style="width:100%;margin-top:8px">&#128202; Processar acompanhamento de todos</button>
+        <div class="admin-title" style="color:#3B82F6">&#128202; BI Gestor de TODOS (inteligente)</div>
+        <div style="font-size:12px;color:var(--t2);line-height:1.6;margin-bottom:10px">Cole a <b>tabela dos vendedores do BI Gestor</b> (bot&#227;o direito &rarr; Copiar &rarr; Copiar tabela). A parte da regional n&#227;o precisa. O app l&#234; sozinho e junta no pacote de cada um. <span style="color:var(--t3)">O Desempenho Comercial tamb&#233;m continua funcionando aqui.</span></div>
+        <textarea id="radarAcompAllTxt" class="inp" rows="8" placeholder="Cole aqui a tabela dos vendedores do BI Gestor..."></textarea>
+        <button class="btn bp" onclick="radarProcessarAcompAll()" style="width:100%;margin-top:8px">&#128202; Processar BI Gestor de todos</button>
         <div id="radarAcompAllBox" style="margin-top:12px"></div>
       </div>
       <div class="admin-box" style="border-color:rgba(245,158,11,0.4)">
@@ -801,7 +801,7 @@ textarea.mx-inp{resize:vertical;min-height:110px;line-height:1.6}
         <select id="radarVend" style="display:none"></select>
         <textarea id="radarNaoposTxt" class="inp" rows="8" placeholder="Cole os n&#227;o-positivados de TODOS os vendedores (com a coluna VENDEDOR)..."></textarea>
         <button class="btn bp" onclick="radarMontarLista()" style="width:100%;margin-top:8px;background:var(--am);color:#0A0A0A">&#9889; Montar pacotes de todos os vendedores</button>
-        <div style="font-size:11px;color:var(--t3);line-height:1.5;margin-top:7px">Gera a lista de vendedores a partir de tudo que voc&#234; colou (n&#227;o-positivados, churn e/ou acompanhamento). <b>Funciona mesmo sem o churn.</b> Depois &#233; s&#243; clicar em cada vendedor pra montar e enviar.</div>
+        <div style="font-size:11px;color:var(--t3);line-height:1.5;margin-top:7px">Gera a lista de vendedores a partir de tudo que voc&#234; colou (n&#227;o-positivados, churn e/ou BI Gestor). <b>Funciona mesmo sem o churn.</b> Depois &#233; s&#243; clicar em cada vendedor pra montar e enviar.</div>
         <div id="radarListaBox" style="margin-top:12px"></div>
         <div id="radarPacoteBox" style="display:none;margin-top:14px"></div>
       </div>
@@ -1406,6 +1406,25 @@ function radarProcessarChurnAll(){
 }
 /* ===== ACOMPANHAMENTO INTELIGENTE (colar tudo, acumula todos) ===== */
 var ACOMP_ALL={}; // {codVend: acompObj}
+/* Le uma linha do BI. Aceita os dois:
+   - BI GESTOR: VENDEDOR|FATURAMENTO|META FAT|%FAT|% META FAT|%PROJ|META MES|PROJECAO|META % MARGEM|% MARGEM|META POSIT.|REAL POSIT.|SALDO POSIT.|DEV|%DEV|VENDA MEDIA|SKU/PDV|PRECO/KG
+   - Desempenho Comercial: VENDEDOR|Faturamento|Pedidos Liberados|Meta Fat.|%Fat|% Meta Fat|Meta Mes|Projecao|%Proj.|Meta Margem|% Margem|Base Cliente|Meta Posit.|Positivacao|Saldo Posit.|Compra Media|Sku/Pdv|Sku Total
+   Diferenca: no GESTOR a 4a coluna (%FAT) e porcentagem; no Desempenho ela e dinheiro (Meta Fat.). */
+function radarAcompEhGestor(c){ return /%/.test(c[3]||'')&&/R\$/.test(c[2]||''); }
+function radarAcompObj(vend,vc,c){
+  if(radarAcompEhGestor(c)){
+    return {vend:vend,cod:vc,fonte:'gestor',
+      fat:radarNum(c[1]),metaFat:radarNum(c[2]),pctFat:radarNum(c[3]),
+      metaMes:radarNum(c[6]),proj:radarNum(c[7]),pctProj:radarNum(c[5]),
+      metaMarg:radarNum(c[8]),margem:radarNum(c[9]),
+      base:0,metaPos:radarNum(c[10]),pos:radarNum(c[11]),saldoPos:radarNum(c[12]),compraMedia:radarNum(c[15])};
+  }
+  return {vend:vend,cod:vc,fonte:'desempenho',
+      fat:radarNum(c[1]),metaFat:radarNum(c[3]),pctFat:radarNum(c[4]),
+      metaMes:radarNum(c[6]),proj:radarNum(c[7]),pctProj:radarNum(c[8]),
+      metaMarg:radarNum(c[9]),margem:radarNum(c[10]),
+      base:radarNum(c[11]),metaPos:radarNum(c[12]),pos:radarNum(c[13]),saldoPos:radarNum(c[14]),compraMedia:radarNum(c[15])};
+}
 function radarParseAcompAll(txt){
   var all={};
   String(txt||'').split(/\r?\n/).forEach(function(l){
@@ -1415,24 +1434,20 @@ function radarParseAcompAll(txt){
     if(!/^\d/.test(c0))return;   // pula cabeçalho (começa com "VENDEDOR") e qualquer lixo
     if(c.length<9)return;
     var vc=radarCod(c0.split('-')[0]); if(!vc)return;
-    all[vc]={vend:c0,cod:vc,
-      fat:radarNum(c[1]),metaFat:radarNum(c[3]),pctFat:radarNum(c[4]),
-      metaMes:radarNum(c[6]),proj:radarNum(c[7]),pctProj:radarNum(c[8]),
-      metaMarg:radarNum(c[9]),margem:radarNum(c[10]),
-      base:radarNum(c[11]),metaPos:radarNum(c[12]),pos:radarNum(c[13]),saldoPos:radarNum(c[14]),compraMedia:radarNum(c[15])};
+    all[vc]=radarAcompObj(c0,vc,c);
   });
   return all;
 }
 function radarProcessarAcompAll(){
   var txt=(document.getElementById('radarAcompAllTxt')||{value:''}).value;
-  if(!txt.trim()){toast('Cole o acompanhamento primeiro.');return;}
+  if(!txt.trim()){toast('Cole o BI Gestor primeiro.');return;}
   var all=radarParseAcompAll(txt);
   var n=Object.keys(all).length;
-  if(!n){toast('Não reconheci nenhum vendedor no acompanhamento.');return;}
+  if(!n){toast('N\u00e3o reconheci nenhum vendedor no BI Gestor.');return;}
   ACOMP_ALL=all;
   var box=document.getElementById('radarAcompAllBox');
-  if(box)box.innerHTML='<div style="font-size:12px;color:var(--gn)">✅ Acompanhamento de <b>'+n+' vendedor(es)</b> carregado. Ao clicar no vendedor na lista do churn (ou montar o pacote), os KPIs já vêm juntos.</div>';
-  toast(n+' acompanhamento(s) carregado(s)! ✅');
+  if(box)box.innerHTML='<div style="font-size:12px;color:var(--gn)">\u2705 BI Gestor de <b>'+n+' vendedor(es)</b> carregado. Ao clicar no vendedor na lista do churn (ou montar o pacote), os KPIs já vêm juntos.</div>';
+  toast(n+' vendedor(es) do BI Gestor carregado(s)! \u2705');
   var _lb=document.getElementById('radarListaBox');if(_lb&&_lb.innerHTML.trim())radarMontarLista();
 }
 /* ===== LISTA UNIFICADA DE VENDEDORES (funciona com ou sem churn) ===== */
@@ -1512,7 +1527,7 @@ function radarMontarPacote(){
   var churn=churnRaw.map(function(x){return {cod:x.cod,dt:x.dt,cliente:(npMap[x.cod]||'')};});
   var acompTxt=(document.getElementById('radarAcompTxt')||{value:''}).value;
   var acomp=acompTxt.trim()?radarParseAcomp(acompTxt,cod):(ACOMP_ALL[radarCod(cod)]||null);
-  if(acompTxt.trim()&&!acomp)toast('Nao achei o acompanhamento do '+cod+' no que voce colou. Confira se e o deste vendedor.');
+  if(acompTxt.trim()&&!acomp)toast('Nao achei o vendedor '+cod+' no BI Gestor que voce colou. Confira se e o deste vendedor.');
   radarRenderPacote(cod,nome,churn,naopos,npTotal,npTemVend,acomp,(_ci?_ci.pct:null),(_ci?_ci.falta:null));
 }
 function radarParseAcomp(txt,cod){
@@ -1528,11 +1543,7 @@ function radarParseAcomp(txt,cod){
     var vc=radarCod(vnome.split('-')[0]);
     if(cod&&vc&&vc!==cod)return;
     if(res)return;
-    res={vend:vnome,cod:vc,
-      fat:radarNum(c[1]),metaFat:radarNum(c[3]),pctFat:radarNum(c[4]),
-      metaMes:radarNum(c[6]),proj:radarNum(c[7]),pctProj:radarNum(c[8]),
-      metaMarg:radarNum(c[9]),margem:radarNum(c[10]),
-      base:radarNum(c[11]),metaPos:radarNum(c[12]),pos:radarNum(c[13]),saldoPos:radarNum(c[14]),compraMedia:radarNum(c[15])};
+    res=radarAcompObj(vnome,vc,c);
   });
   return res;
 }
